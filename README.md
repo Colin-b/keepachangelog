@@ -248,6 +248,36 @@ changes = keepachangelog.to_dict("path/to/CHANGELOG.md")
 content = keepachangelog.from_dict(changes)
 ```
 
+### Insert a new release before older releases
+
+`from_dict` writes sections in dictionary insertion order. Assigning a new key to
+`changes` puts the release at the end. To place a release from a separate fragment
+just below `Unreleased` (if present), build the dictionary in that order:
+
+```python
+import keepachangelog
+
+changes = keepachangelog.to_dict("CHANGELOG.md", show_unreleased=True)
+version = "1.2.0"
+if version in changes:
+    raise ValueError(f"{version} already exists")
+
+ordered = {}
+if "unreleased" in changes:
+    ordered["unreleased"] = changes.pop("unreleased")
+ordered[version] = {
+    "metadata": {"version": version, "release_date": "2018-06-01"},
+    "added": ["Support CSV exports."],
+}
+ordered.update(changes)
+content = keepachangelog.from_dict(ordered)
+```
+
+This keeps older releases in their original order, even with non-semantic version
+labels. It leaves pending notes and comparison links unchanged. If your project
+uses semantic versions and you want to publish the pending notes and update the
+links, use [`release`](#release).
+
 ## Release
 
 ### Using CLI
