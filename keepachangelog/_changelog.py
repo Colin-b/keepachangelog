@@ -16,7 +16,7 @@ def is_release(line: str) -> bool:
 
 
 def add_release(changes: dict[str, dict], line: str) -> dict:
-    release_line = line[3:].lower().strip(" ")
+    release_line = line[3:].strip(" ")
     # A release is separated by a space between version and release date
     # Release pattern should match lines like: "[0.0.1] - 2020-12-31" or [Unreleased]
     version, release_date = (
@@ -25,6 +25,11 @@ def add_release(changes: dict[str, dict], line: str) -> dict:
         else (release_line, None)
     )
     version = unlink(version)
+    if release_date:
+        release_date = release_date.lower()
+    else:
+        # Undated headings such as Unreleased have historically used lowercase keys.
+        version = version.lower()
 
     metadata = {"version": version, "release_date": extract_date(release_date)}
     try:
@@ -61,6 +66,23 @@ link_pattern = re.compile(r"^\[(.*)\]: (.*)$")
 
 def is_link(line: str) -> bool:
     return link_pattern.fullmatch(line) is not None
+
+
+def _add_urls(changes: dict[str, dict], urls: dict[str, str]) -> None:
+    # Markdown reference labels are case insensitive. Keep the heading spelling.
+    versions = {version.lower(): version for version in changes}
+    for label, url in urls.items():
+        version = label if label in changes else versions.get(label.lower(), label)
+        changes.setdefault(version, {"metadata": {"version": version}})["metadata"][
+            "url"
+        ] = url
+
+
+def _display_version(metadata: dict) -> str:
+    version = metadata["version"]
+    if "release_date" in metadata and not metadata["release_date"]:
+        return version.capitalize()
+    return version
 
 
 def add_information(category: list[str], line: str) -> None:
@@ -101,15 +123,11 @@ def _to_dict(change_log: Iterable[str], show_unreleased: bool) -> dict[str, dict
             category = add_category(current_release, line)
         elif is_link(line):
             link_match = link_pattern.fullmatch(line)
-            urls[link_match.group(1).lower()] = link_match.group(2)
+            urls[link_match.group(1)] = link_match.group(2)
         elif line:
             add_information(category, line)
 
-    # Add url for each version (create version if not existing)
-    for version, url in urls.items():
-        changes.setdefault(version, {"metadata": {"version": version}})["metadata"][
-            "url"
-        ] = url
+    _add_urls(changes, urls)
 
     # Avoid empty uncategorized
     unreleased_version = None
@@ -137,7 +155,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
     for current_release in changes.values():
         metadata = current_release["metadata"]
-        content += f"\n## [{metadata['version'].capitalize()}]"
+        content += f"\n## [{_display_version(metadata)}]"
 
         if metadata.get("release_date"):
             content += f" - {metadata['release_date']}"
@@ -164,7 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
         metadata = current_release["metadata"]
         if not metadata.get("url"):
             continue
-        urls_content.append(f"[{metadata['version'].capitalize()}]: {metadata['url']}")
+        urls_content.append(f"[{_display_version(metadata)}]: {metadata['url']}")
 
     if urls_content:
         content += "\n"
@@ -187,15 +205,11 @@ def to_raw_dict(changelog_path: str) -> dict[str, dict]:
                 current_release = add_release(changes, clean_line)
             elif is_link(clean_line):
                 link_match = link_pattern.fullmatch(clean_line)
-                urls[link_match.group(1).lower()] = link_match.group(2)
+                urls[link_match.group(1)] = link_match.group(2)
             elif clean_line:
                 current_release["raw"] = current_release.get("raw", "") + line
 
-    # Add url for each version (create version if not existing)
-    for version, url in urls.items():
-        changes.setdefault(version, {"metadata": {"version": version}})["metadata"][
-            "url"
-        ] = url
+    _add_urls(changes, urls)
 
     unreleased_version = None
     for version, current_release in changes.items():

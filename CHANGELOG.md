@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Preserve the case of release versions in headings and link labels.
 - Do not release same version twice.
 - Show helpful error message if `show <release>` does not find requested `release`.
 
