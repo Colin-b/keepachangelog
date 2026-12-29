@@ -278,6 +278,24 @@ This will:
   * `[Unreleased]` link will be updated.
   * New link will be created corresponding to the new section (based on the format of the Unreleased link).
 
+To use your own section headings, pass `bump_categories` to `release`:
+
+```python
+new_version = keepachangelog.release(
+    "path/to/CHANGELOG.md",
+    bump_categories={
+        "major": ["Breaking changes"],
+        "minor": ["Features", "Changed"],
+        "patch": ["Bug fixes", "Maintenance"],
+    },
+)
+```
+
+Names are case-insensitive. Each listed heading overrides its default rule.
+For example, `Changed` now triggers a minor release, while `Removed` still triggers a major release.
+The largest bump wins. Unlisted custom headings still trigger a minor release.
+A heading cannot belong to two different bump levels.
+
 ## Usage from command line
 
 `keepachangelog` can be used directly via command line.
