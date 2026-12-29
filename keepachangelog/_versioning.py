@@ -23,12 +23,33 @@ class VersionAlreadyReleasedError(Exception):
         super().__init__(f"Version {version} already released.")
 
 
-def contains_breaking_changes(unreleased: dict) -> bool:
-    return "removed" in unreleased or "changed" in unreleased
+def _bump_level(
+    unreleased: dict, bump_categories: Optional[dict[str, list[str]]]
+) -> str:
+    levels = {"removed": "major", "changed": "major", "fixed": "patch"}
+    overrides = {}
+    for level, categories in (bump_categories or {}).items():
+        if level not in ("major", "minor", "patch"):
+            raise ValueError(f"Unknown version bump: {level}")
+        if not isinstance(categories, list):
+            raise ValueError(f"Expected a list of category names for {level}")
+        for category in categories:
+            if not isinstance(category, str) or not category.strip():
+                raise ValueError(f"Expected a non-empty category name for {level}")
+            name = category.lower().strip()
+            if name in overrides and overrides[name] != level:
+                raise ValueError(f"Conflicting version bumps for {category}")
+            overrides[name] = level
+    levels.update(overrides)
 
-
-def only_contains_bug_fixes(unreleased: dict) -> bool:
-    return {"fixed"} == set(unreleased) - {"uncategorized"}
+    requested = {
+        levels.get(name, "minor") for name in unreleased if name != "uncategorized"
+    }
+    if "major" in requested:
+        return "major"
+    if requested == {"patch"}:
+        return "patch"
+    return "minor"
 
 
 def bump_major(semantic_version: dict) -> None:
@@ -52,16 +73,22 @@ def bump_patch(semantic_version: dict) -> None:
     semantic_version["buildmetadata"] = None
 
 
-def bump(unreleased: dict, semantic_version: dict) -> dict:
+def bump(
+    unreleased: dict,
+    semantic_version: dict,
+    bump_categories: Optional[dict[str, list[str]]] = None,
+) -> dict:
     if semantic_version["prerelease"]:
         semantic_version["prerelease"] = None
         semantic_version["buildmetadata"] = None
-    elif contains_breaking_changes(unreleased):
-        bump_major(semantic_version)
-    elif only_contains_bug_fixes(unreleased):
-        bump_patch(semantic_version)
     else:
-        bump_minor(semantic_version)
+        level = _bump_level(unreleased, bump_categories)
+        if level == "major":
+            bump_major(semantic_version)
+        elif level == "patch":
+            bump_patch(semantic_version)
+        else:
+            bump_minor(semantic_version)
     return semantic_version
 
 
@@ -142,14 +169,18 @@ def to_sorted_semantic(versions: Iterable[str]) -> list[tuple[str, dict]]:
 
 
 def guess_unreleased_version(
-    changelog: dict, current_semantic_version: dict
+    changelog: dict,
+    current_semantic_version: dict,
+    bump_categories: Optional[dict[str, list[str]]] = None,
 ) -> Optional[str]:
     unreleased = changelog.get("unreleased", {})
     # Only keep user provided entries
     unreleased = unreleased.copy()
     unreleased.pop("metadata", None)
     if unreleased:
-        return from_semantic(bump(unreleased, current_semantic_version))
+        return from_semantic(
+            bump(unreleased, current_semantic_version, bump_categories)
+        )
 
 
 semantic_versioning = re.compile(

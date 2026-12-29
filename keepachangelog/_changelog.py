@@ -209,12 +209,18 @@ def to_raw_dict(changelog_path: str) -> dict[str, dict]:
     return changes
 
 
-def release(changelog_path: str, new_version: str = None) -> Optional[str]:
+def release(
+    changelog_path: str,
+    new_version: str = None,
+    *,
+    bump_categories: Optional[dict[str, list[str]]] = None,
+) -> Optional[str]:
     """
     Release a new version based on changelog unreleased content.
 
     :param changelog_path: Path to the changelog file.
     :param new_version: The new version to use instead of trying to guess one.
+    :param bump_categories: Category names for major, minor and patch version bumps.
     :return: The new version, None if there was no change to release.
     """
     changelog = to_dict(changelog_path, show_unreleased=True)
@@ -223,7 +229,9 @@ def release(changelog_path: str, new_version: str = None) -> Optional[str]:
         if new_version in changelog.keys():
             raise VersionAlreadyReleasedError(new_version)
     else:
-        new_version = guess_unreleased_version(changelog, current_semantic_version)
+        new_version = guess_unreleased_version(
+            changelog, current_semantic_version, bump_categories
+        )
     if new_version:
         release_version(changelog_path, current_version, new_version)
     return new_version
